@@ -1,0 +1,17 @@
+# 真实配置（含 apiKey）与运行时产物
+config.json
+masterkey.hex
+models.cache.json
+auth-refresh.lock
+logs/
+*.log
+
+# 依赖（本项目零依赖，留作保险）
+node_modules/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
