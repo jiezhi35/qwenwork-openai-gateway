@@ -1,5 +1,6 @@
 {
-  "listen": "127.0.0.1",
+  "listen": "0.0.0.0",
+  "ipv6": true,
   "port": 18200,
   "apiKey": "",
   "requireClientKey": true,
@@ -27,6 +28,7 @@
     "glm-4": "glm-5.3",
     "kimi": "kimi-k3.1-pro"
   },
+  "appDir": "C:\\\\Users\\\\<用户名>\\\\AppData\\\\Roaming\\\\QwenWorkCN",
   "upstream": {
     "x-mm-client-request-source": "qwenwork_desktop",
     "x-mm-device-type": "windows",

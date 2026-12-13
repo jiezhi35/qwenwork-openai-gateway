@@ -1,8 +1,8 @@
 {
   "name": "qwenwork-openai-gateway",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
-  "description": "把 QwenWorkCN（千问办公）的模型服务反向代理成本机标准 OpenAI 兼容端口，零依赖，带 OAuth 凭据自动续期。",
+  "description": "把 QwenWorkCN（千问办公）的模型服务反向代理成本机标准 OpenAI 兼容端口，零依赖，带 OAuth 凭据自动续期与 IPv4/IPv6 双栈监听。",
   "main": "server.mjs",
   "type": "module",
   "engines": {

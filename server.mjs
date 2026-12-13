@@ -5,6 +5,7 @@ import https from 'node:https';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const LOGDIR = path.join(DIR, 'logs');
@@ -20,7 +21,7 @@ function defaultAppDir() {
 }
 
 const DEFAULTS = {
-  listen: '127.0.0.1',
+  listen: '0.0.0.0',
   port: 18200,
   apiKey: '',
   requireClientKey: true,
@@ -691,12 +692,55 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(CFG.port, CFG.listen, () => {
-  log('QwenWork -> OpenAI gateway started', { listen: CFG.listen + ':' + CFG.port, apiKey: CFG.apiKey, base: 'http://' + CFG.listen + ':' + CFG.port + '/v1' });
-  console.log('\n  base_url : http://' + CFG.listen + ':' + CFG.port + '/v1');
-  console.log('  api_key  : ' + CFG.apiKey + '\n');
+const BIND = (() => {
+  const raw = String(CFG.listen || '0.0.0.0').trim();
+  if (raw === '0.0.0.0' || raw === '*' || raw === '::' || raw === '[::]') {
+    return CFG.ipv6 === false ? '0.0.0.0' : '::';
+  }
+  return raw;
+})();
+
+function lanIPv4() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if (!a.internal && a.family === 'IPv4') out.push(a.address);
+  }
+  return out;
+}
+function lanIPv6() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) if (!a.internal && a.family === 'IPv6' && !/^fe80/i.test(a.address)) out.push(a.address);
+  }
+  return out;
+}
+
+const onListening = () => {
+  const show = BIND === '::' ? '0.0.0.0' : BIND;
+  const base = 'http://' + show + ':' + CFG.port + '/v1';
+  log('gateway started', { listen: show + ':' + CFG.port, bindHost: BIND, dualStack: BIND === '::', base });
+  console.log('');
+  console.log('  bind     : ' + BIND + ':' + CFG.port + (BIND === '::' ? '  (IPv4 + IPv6 dual-stack)' : '  (single stack)'));
+  console.log('  base_url : ' + base);
+  for (const ip of lanIPv4()) console.log('    - LAN    http://' + ip + ':' + CFG.port + '/v1');
+  for (const ip of lanIPv6()) console.log('    - IPv6   http://[' + ip + ']:' + CFG.port + '/v1');
+  console.log('  api_key  : ' + CFG.apiKey);
+  console.log('');
   mint(false).catch(e => log('warmup mint failed', String(e.message || e)));
   getModels().catch(() => {});
+};
+
+const firstServer = server.listen(CFG.port, BIND, onListening);
+firstServer.on('error', (e) => {
+  if (BIND === '::' && (e.code === 'EAFNOSUPPORT' || e.code === 'EADDRNOTAVAIL' || e.code === 'EPROTONOSUPPORT')) {
+    console.log('[warn] IPv6 bind failed (' + e.code + '), fallback to 0.0.0.0');
+    log('ipv6 bind failed, fallback to ipv4', { code: e.code });
+    const s2 = server.listen(CFG.port, '0.0.0.0', onListening);
+    s2.on('error', (e2) => { console.error('[fatal] listen failed: ' + e2.message); process.exit(1); });
+    return;
+  }
+  console.error('[fatal] listen failed: ' + e.message);
+  process.exit(1);
 });
 
 process.on('SIGINT', () => { log('SIGINT, bye'); process.exit(0); });

@@ -1,5 +1,7 @@
 # QwenWork -> OpenAI 兼容网关
 
+> v1.1.1 — IPv4/IPv6 双栈监听；修复「改了 config 还是只监听 IPv4」的问题。
+
 > 把「千问办公 QwenWorkCN」的模型服务反向代理成本机标准 OpenAI 端口。
 > 零依赖（只要 Node 18+），Windows / macOS / Linux 同源可跑。
 
@@ -29,10 +31,47 @@ Roo / Continue / Dify / LangChain / OpenAI SDK ...
 非 Windows 平台把解出的主密钥（64 位 hex）写进本目录 `masterkey.hex` 即可，
 后续逻辑完全一样。
 
+## 监听地址与双栈（v1.1.1 新增）
+
+Node 在 Windows 上 `server.listen(port, '0.0.0.0')` **只绑 IPv4**，IPv6 完全连不上
+（`netstat` 里只有 `0.0.0.0:18200`，没有 `[::]:18200`）。v1.1.1 起改成：
+
+| config.listen | 实际 bind | 结果 |
+|---|---|---|
+| `"0.0.0.0"` / `"*"` / `"::"` / `"[::]"` | `::` | **IPv4 + IPv6 双栈**（Windows/Linux 均如此） |
+| 同上但 `"ipv6": false` | `0.0.0.0` | 只绑 IPv4 |
+| 具体地址如 `"192.168.10.20"` | 原样 | 只绑该地址 |
+
+`::` 绑不上时（`EAFNOSUPPORT` / `EADDRNOTAVAIL` / `EPROTONOSUPPORT`）自动回退 `0.0.0.0`，不会崩。
+
+启动横幅会打印所有可用地址：
+
+```
+  bind     : :::18200  (IPv4 + IPv6 双栈)
+  base_url : http://0.0.0.0:18200/v1
+    - LAN    http://192.168.10.20:18200/v1
+    - IPv6   http://[2409:8a20:56d3:410:...]:18200/v1
+  api_key  : sk-qwenwork-...
+```
+
+日志里也有对应字段：`{"listen":"0.0.0.0:18200","bindHost":"::","dualStack":true}`
+
+验证双栈是否真的通了：
+
+```bash
+curl -s http://127.0.0.1:18200/healthz   # IPv4 回环
+curl -s http://[::1]:18200/healthz       # IPv6 回环
+curl -s http://<局域网IP>:18200/healthz   # 局域网
+```
+
+三个都 200 才算真通。只有前两个通 = 防火墙拦了（Windows 上 `Public` profile 默认开启且无放行规则，把网卡改成 `Private` 或加一条 `New-NetFirewallRule -DisplayName "QwenWork GW 18200" -Direction Inbound -LocalPort 18200 -Protocol TCP -Action Allow`）。
+
 ## 一句话接入
 
 ```
-base_url : http://127.0.0.1:18200/v1
+base_url : http://127.0.0.1:18200/v1       （本机）
+            http://<局域网IP>:18200/v1     （局域网其他设备）
+            http://[<IPv6地址>]:18200/v1   （IPv6，v1.1.1 起支持）
 api_key  : <首次启动自动生成的 apiKey>
 model    : flash | pro | qwen4-max | deepseek-flash | glm-5.4 | kimi-k3.1-pro ...（17 个，见下）
 ```
@@ -116,8 +155,9 @@ CORS 已全开，浏览器端直连也行。
 双击 uninstall-autostart.bat 取消开机自启
 ```
 
-跨平台：`node server.mjs` 直接跑即可（Linux/macOS 上把 `listen` 保持 `127.0.0.1`，
-需要局域网访问再改 `0.0.0.0`；start.bat / stop.bat 那套只对 Windows 有效）。
+跨平台：`node server.mjs` 直接跑即可（start.bat / stop.bat 那套只对 Windows 有效）。
+
+**改完 config.json 必须重启进程** —— 配置在启动时读一次存进内存，改文件不会热加载。
 
 日志：`logs/proxy.log`（每次请求一行，含耗时/字节数）
 自检：`node selftest.mjs`（全端点）、`node acceptance.mjs`（验收表格）
@@ -126,7 +166,8 @@ CORS 已全开，浏览器端直连也行。
 
 ```jsonc
 {
-  "listen": "127.0.0.1",        // 想给局域网用改成 "0.0.0.0"
+  "listen": "0.0.0.0",          // "0.0.0.0" / "*" / "::" 都表示全网卡（默认双栈）；写具体 IP 则只绑那个地址
+  "ipv6": true,                 // false = 只绑 IPv4 单栈（listen 为 0.0.0.0/*/:: 时生效）
   "port": 18200,
   "apiKey": "<首次启动自动生成的 apiKey>",  // 客户端填这个；首次启动自动生成
   "requireClientKey": true,     // false = 谁都能连（仅限本机时无所谓）
@@ -146,7 +187,7 @@ CORS 已全开，浏览器端直连也行。
 
 改完重启生效。
 
-## 凭据自动续期（v1.1.0）
+## 凭据自动续期（v1.1.0 起）
 
 宿主登录态写在 `%APPDATA%\QwenWorkCN\auth-v2.dat`，里面的 access_token 只有 **7 天**，
 过期就整条链路 401。网关做了三层兜底：
@@ -207,6 +248,9 @@ curl -H "Authorization: Bearer $API_KEY" http://127.0.0.1:18200/v1/balance
 | 全部模型 429 | 套餐限流或当日免费额度用尽 |
 | `claude`/`gemini` 返回空 content | 思考占了 max_tokens，把 max_tokens 调大（≥256） |
 | 模型列表是旧的 | 删 `models.cache.json` 或改 `modelCacheHours` |
+| 改了 config 还是不监听 0.0.0.0 | ①进程没重启（配置只在启动时读一次）；②IPv6 连不上 = 用了 `0.0.0.0` 单栈绑，v1.1.1 起自动转 `::` 双栈；③`netstat -an \| findstr :18200` 看有没有 `[::]:18200 LISTENING` |
+| 局域网连不上但本机通 | Windows 防火墙：`Get-NetFirewallProfile\|select Name,Enabled`，Public profile 开着且无放行规则；`New-NetFirewallRule -DisplayName "QwenWork GW 18200" -Direction Inbound -LocalPort 18200 -Protocol TCP -Action Allow` |
+| `EADDRINUSE` | 端口被占：`Get-NetTCPConnection -LocalPort 18200\|select OwningProcess`，先跑 stop.bat |
 
 ## 目录结构
 
