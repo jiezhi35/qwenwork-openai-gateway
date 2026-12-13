@@ -1,0 +1,44 @@
+{
+  "listen": "0.0.0.0",
+  "ipv6": true,
+  "port": 18200,
+  "apiKey": "",
+  "requireClientKey": true,
+  "gateway": "https://gateway.qwenwork.cn",
+  "mintPath": "/api/desktop-sessions",
+  "baseUrlFallback": "https://api9.qwenwork.cn",
+  "defaultModel": "flash",
+  "mapUnknownModelToDefault": true,
+  "modelCacheHours": 6,
+  "modelAliases": {
+    "gpt-4o": "pro",
+    "gpt-4o-mini": "flash",
+    "gpt-4.1": "pro",
+    "gpt-4.1-mini": "flash",
+    "o1": "pro",
+    "o3": "pro",
+    "o4-mini": "flash",
+    "claude-3-5-sonnet": "qwen4-max",
+    "claude-sonnet-4": "qwen4-max",
+    "claude-3-5-haiku": "flash",
+    "gemini-2.5-pro": "qwen3.8-max-preview",
+    "gemini-2.5-flash": "qwen3.8-flash",
+    "deepseek-chat": "deepseek-flash",
+    "deepseek-reasoner": "deepseek-v4-pro",
+    "glm-4": "glm-5.3",
+    "kimi": "kimi-k3.1-pro"
+  },
+  "autoRefresh": true,
+  "oauthTokenPaths": [
+    "/auth/oauth/token",
+    "/oauth2/token"
+  ],
+  "retryOn429": 2,
+  "failoverAttempts": 3,
+  "adminPassword": "",
+  "upstream": {
+    "x-mm-client-request-source": "qwenwork_desktop",
+    "x-mm-device-type": "windows",
+    "User-Agent": "QwenWorkCN/2.4.7"
+  }
+}

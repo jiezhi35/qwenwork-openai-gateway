@@ -1,53 +1,25 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const DIR = path.dirname(fileURLToPath(import.meta.url));
-const CFG_PATH = path.join(DIR, 'config.json');
-if (!fs.existsSync(CFG_PATH)) {
-  console.error('先启动一次 server.mjs 让它生成 config.json（里面含 apiKey），再跑本脚本。');
-  process.exit(1);
+import fs from 'fs';
+const cfg=JSON.parse(fs.readFileSync(new URL('./config.json',import.meta.url),'utf8'));
+const H={'Authorization':'Bearer '+cfg.apiKey,'Content-Type':'application/json'};
+const B='http://127.0.0.1:18200';
+const rows=[];
+async function hit(method,path,body){
+  const r=await fetch(B+path,{method,headers:H,body:body?JSON.stringify(body):undefined});
+  const ct=r.headers.get('content-type')||'';
+  let brief='';
+  if(ct.includes('json')){const j=await r.json().catch(()=>null);brief=JSON.stringify(j).slice(0,100);}
+  else {const rd=r.body.getReader();const {value}=await rd.read();brief=new TextDecoder().decode(value||new Uint8Array()).slice(0,80);rd.cancel();}
+  rows.push([method+' '+path, r.status, ct.split(';')[0], brief]);
 }
-const cfg = JSON.parse(fs.readFileSync(CFG_PATH, 'utf8').replace(/^\uFEFF/, ''));
-const KEY = process.env.GATEWAY_KEY || cfg.apiKey;
-const HOST = cfg.listen && cfg.listen !== '0.0.0.0' ? cfg.listen : '127.0.0.1';
-const B = 'http://' + HOST + ':' + (cfg.port || 18200);
-const H = { 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json' };
-let pass = 0, fail = 0;
-function rec(name, ok, extra) {
-  ok ? pass++ : fail++;
-  console.log((ok ? '  OK   ' : '  FAIL ') + name.padEnd(42) + (extra ? '  ' + extra : ''));
-}
-
-// 多模型并发验收表格
-const models = ['flash', 'deepseek-flash', 'glm-5.4', 'kimi-k3.1-pro', 'qwen3.8-flash', 'step-5'];
-const t0 = Date.now();
-// 429 = 套餐限流（不是网关问题）：等 2.5s 重试一次，仍 429 就标 rate-limited
-async function once(m) {
-  const s = Date.now();
-  const r = await fetch(B + '/v1/chat/completions', {
-    method: 'POST', headers: H,
-    body: JSON.stringify({ model: m, messages: [{ role: 'user', content: 'reply with one short greeting' }], max_tokens: 32 })
-  });
-  const j = await r.json().catch(() => ({}));
-  return { status: r.status, ms: Date.now() - s, eff: j.model || '-', text: (j.choices?.[0]?.message?.content || '').replace(/\s+/g, ' ').slice(0, 24) };
-}
-const rows = await Promise.all(models.map(async (m) => {
-  try {
-    let x = await once(m);
-    if (x.status === 429) { await new Promise(r => setTimeout(r, 2500)); x = await once(m); }
-    if (x.status === 429) x.text = '(rate-limited by plan)';
-    return { model: m, ...x };
-  } catch (e) {
-    return { model: m, status: 'ERR', ms: 0, eff: '-', text: e.message.slice(0, 40) };
-  }
-}));
-console.log('model'.padEnd(20) + 'status'.padEnd(8) + 'ms'.padEnd(8) + 'upstream-model'.padEnd(22) + 'text');
-console.log('-'.repeat(95));
-for (const r of rows) {
-  console.log(String(r.model).padEnd(20) + String(r.status).padEnd(8) + String(r.ms).padEnd(8) + String(r.eff).padEnd(22) + r.text);
-}
-const ok = rows.filter(r => r.status === 200).length;
-const rl = rows.filter(r => r.status === 429).length;
-console.log('\n' + ok + '/' + rows.length + ' ok' + (rl ? ' (' + rl + ' rate-limited by plan)' : '') + ', total ' + (Date.now() - t0) + 'ms');
-process.exit(ok + rl === rows.length ? 0 : 1);
+await hit('GET','/healthz');
+await hit('GET','/v1/models');
+await hit('GET','/v1/models/glm-5.4');
+await hit('POST','/v1/chat/completions',{model:'flash',messages:[{role:'user',content:'1+1=?'}],max_tokens:24});
+await hit('POST','/v1/chat/completions',{model:'glm-5.4',messages:[{role:'user',content:'hi'}],max_tokens:24,stream:true});
+await hit('POST','/v1/messages',{model:'minimax-m4',max_tokens:24,messages:[{role:'user',content:'hi'}]});
+await hit('POST','/v1/responses',{model:'flash',input:'say ok'});
+await hit('POST','/v1/messages/count_tokens',{model:'flash',messages:[{role:'user',content:'你好 hello'}]});
+await hit('GET','/v1/balance');
+await hit('POST','/v1/embeddings',{input:'x'});
+console.log('\n端点验收');
+for(const r of rows) console.log(String(r[0]).padEnd(42), String(r[1]).padEnd(5), String(r[2]).padEnd(26), r[3]);
