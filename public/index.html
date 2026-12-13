@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>QwenWork Gateway</title>
+<link rel="stylesheet" href="/style.css">
+<script>
+/* 主题：默认浅色，用户手动切过的记住 */
+(function(){
+  try {
+    var t = localStorage.getItem('qw-theme');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+  } catch(e){}
+})();
+</script>
+</head>
+<body>
+
+<!-- ============ 登录 ============ -->
+<div id="login">
+  <form class="box" id="loginForm" autocomplete="off">
+    <div class="brand">
+      <div class="sq">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#5E6AD2" stroke-width="1.9" stroke-linecap="round">
+          <path d="M4 12h6l2-6 2 12 2-6h4"/>
+        </svg>
+      </div>
+      <div>
+        <h1>QwenWork Gateway</h1>
+        <p>OpenAI 兼容网关 · 控制面板</p>
+      </div>
+    </div>
+    <div>
+      <div class="field">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" opacity=".5">
+          <rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+        </svg>
+        <input id="pwInput" type="password" placeholder="管理密码" autocomplete="current-password">
+      </div>
+      <div id="loginMsg" style="margin-top:8px"></div>
+    </div>
+    <button class="btn primary" type="submit" style="height:34px">进入面板</button>
+  </form>
+</div>
+
+<!-- ============ 主体 ============ -->
+<div id="app">
+  <div id="sideMask"></div>
+
+  <!-- 侧边栏 -->
+  <aside class="sidebar" id="sidebar">
+    <div class="side-brand">
+      <div class="sq">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#5E6AD2" stroke-width="1.9" stroke-linecap="round">
+          <path d="M4 12h6l2-6 2 12 2-6h4"/>
+        </svg>
+      </div>
+      <div>
+        <div class="name">QwenWork</div>
+        <div class="sub">Gateway</div>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label">监控</div>
+      <div class="nav active" data-page="overview">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 13h4l2.5-7 3 14L16 11h5"/></svg></span>
+        概览
+      </div>
+      <div class="nav" data-page="logs">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>
+        请求日志
+        <span class="cnt" id="navLogCnt"></span>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label">配置</div>
+      <div class="nav" data-page="accounts">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3.1-5.4 7-5.4s7 1.8 7 5.4"/></svg></span>
+        账号池
+        <span class="cnt" id="navAccCnt"></span>
+      </div>
+      <div class="nav" data-page="keys">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="12" r="3.4"/><path d="M11.4 12H21M18 12v3M15 12v2.4"/></svg></span>
+        API Key
+        <span class="cnt" id="navKeyCnt"></span>
+      </div>
+      <div class="nav" data-page="models">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="13" width="7" height="7" rx="1.6"/></svg></span>
+        模型
+        <span class="cnt" id="navModelCnt"></span>
+      </div>
+    </div>
+
+    <div class="nav-group">
+      <div class="nav-label">接入</div>
+      <div class="nav" data-page="connect">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M9 8H7a4 4 0 0 0 0 8h2M15 8h2a4 4 0 0 1 0 8h-2M8.5 12h7"/></svg></span>
+        接入方式
+      </div>
+      <div class="nav" data-page="settings">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg></span>
+        运行状态
+      </div>
+    </div>
+
+    <div class="side-foot">
+      <div class="rowline">
+        <span class="dot" id="liveDot"></span>
+        <span id="liveTxt">未连接</span>
+        <span class="spacer"></span>
+        <button class="btn ghost sm icon-theme" id="btnTheme" title="切换深浅主题" aria-label="切换深浅主题">
+          <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
+          <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>
+        </button>
+      </div>
+      <div class="rowline">
+        <button class="btn ghost sm" id="btnLogout" style="width:100%;justify-content:flex-start">登出</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 主区 -->
+  <div class="main">
+    <div class="topbar">
+      <button class="hamburger" id="btnMenu">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <h1 id="pageTitle">概览</h1>
+      <span class="crumb" id="pageCrumb"></span>
+      <span class="spacer"></span>
+      <span class="status-txt" id="topStatus"></span>
+    </div>
+
+    <!-- ========== 概览 ========== -->
+    <section class="view" id="view-overview">
+      <div class="view-body">
+        <div class="page-head">
+          <h2>运行概览</h2>
+          <div class="meta" id="headMeta">—</div>
+        </div>
+
+        <div class="hero">
+          <div class="big" id="bigNum">—</div>
+          <div class="unit">请求 / 1h</div>
+          <div class="delta" id="bigDelta"></div>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><div class="k">成功率</div><div class="v" id="mRate">—</div></div>
+          <div class="metric"><div class="k">总 Token</div><div class="v" id="mTokens">—</div></div>
+          <div class="metric"><div class="k">可用账号</div><div class="v" id="mAcc">—</div></div>
+          <div class="metric"><div class="k">P95 延迟</div><div class="v" id="mLat">—</div></div>
+          <div class="metric"><div class="k">剩余积分</div><div class="v" id="mCredit">—</div></div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <div class="gt">请求分布</div>
+            <div class="gc">近 60 分钟</div>
+            <div class="ga"></div>
+          </div>
+          <div class="chart">
+            <div class="chart-head">
+              <div class="ct">每分钟请求数</div>
+              <div class="cm" id="chartPeak"></div>
+            </div>
+            <div class="bars" id="chart"></div>
+            <div class="axis">
+              <span>-60m</span><span>-45m</span><span>-30m</span><span>-15m</span><span>现在</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <div class="gt">最近请求</div>
+            <div class="gc" id="recentCnt"></div>
+            <div class="ga">
+              <button class="btn ghost sm" data-goto="logs">查看全部</button>
+            </div>
+          </div>
+          <div class="panel"><div class="rows" id="recentRows"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 请求日志 ========== -->
+    <section class="view" id="view-logs" hidden>
+      <div class="view-body" style="padding-bottom:0">
+        <div class="page-head">
+          <h2>请求日志</h2>
+          <div class="meta" id="logMeta">—</div>
+        </div>
+      </div>
+      <div class="panel" style="margin:14px 26px 26px">
+        <div class="logbar">
+          <div class="field" style="width:180px">
+            <input type="text" id="logSearch" placeholder="模型 / 账号 / 状态">
+          </div>
+          <div class="seg" id="logStatusSeg">
+            <button data-st="all" class="on">全部</button>
+            <button data-st="ok">成功</button>
+            <button data-st="err">失败</button>
+          </div>
+          <span class="spacer"></span>
+          <select id="logPageSize" class="btn" style="height:28px;padding-right:6px">
+            <option value="25">25 条/页</option>
+            <option value="50" selected>50 条/页</option>
+            <option value="100">100 条/页</option>
+          </select>
+          <button class="btn ghost sm" id="logRefresh">刷新</button>
+        </div>
+        <div style="max-height:calc(100vh - 300px);overflow:auto">
+          <table class="logtable">
+            <thead>
+              <tr>
+                <th style="width:74px">时间</th>
+                <th style="width:44px">状态</th>
+                <th>模型</th>
+                <th>账号</th>
+                <th style="width:76px;text-align:right">Token</th>
+                <th style="width:70px;text-align:right">耗时</th>
+                <th style="width:80px">Key</th>
+              </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <span id="logRange">—</span>
+          <span class="spacer"></span>
+          <button class="btn ghost sm" id="logPrev">上一页</button>
+          <span id="logPage">1 / 1</span>
+          <button class="btn ghost sm" id="logNext">下一页</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 账号池 ========== -->
+    <section class="view" id="view-accounts" hidden>
+      <div class="view-body">
+        <div class="page-head">
+          <h2>账号池</h2>
+          <div class="meta" id="accMeta">—</div>
+          <button class="btn ghost" id="btnLoginWeb" style="margin-left:12px">扫码 / 验证码登录</button>
+          <button class="btn primary" id="btnAddAcc" style="margin-left:8px">导入 auth 文件</button>
+        </div>
+        <div class="page-desc">一个 auth-v2.dat 就是一个号。多个号按剩余额度与健康度排序轮换，单个失败自动切下一个。</div>
+        <div class="group">
+          <div class="panel"><div class="rows" id="accRows"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== API Key ========== -->
+    <section class="view" id="view-keys" hidden>
+      <div class="view-body">
+        <div class="page-head">
+          <h2>API Key</h2>
+          <div class="meta" id="keyMeta">—</div>
+          <button class="btn primary" id="btnAddKey" style="margin-left:12px">新建 Key</button>
+        </div>
+        <div class="page-desc">每个 Key 独立记账。客户端把 Authorization 换成对应 Key 即可，随时可吊销。</div>
+
+        <div class="group">
+          <div class="group-head"><div class="gt">Master Key</div><div class="gc">永不过期，权限等同管理员</div></div>
+          <div class="chart" style="padding:12px 14px">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="keyval" id="masterKey">—</span>
+              <button class="btn ghost sm" id="btnCopyMaster">复制</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <div class="gt">自定义 Key</div>
+            <div class="gc" id="keyCnt"></div>
+          </div>
+          <div class="panel"><div class="rows" id="keyRows"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 模型 ========== -->
+    <section class="view" id="view-models" hidden>
+      <div class="view-body">
+        <div class="page-head">
+          <h2>可用模型</h2>
+          <div class="meta" id="modelMeta">—</div>
+          <button class="btn ghost" id="btnRefreshModels" style="margin-left:12px">刷新列表</button>
+        </div>
+        <div class="page-desc">列表来自上游 catalog，客户端可直接用这些 id 调用；也支持 gpt-4o、claude-sonnet-4 等常见别名自动映射。</div>
+        <div class="group">
+          <div class="panel"><div class="rows" id="modelRows"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 接入方式 ========== -->
+    <section class="view" id="view-connect" hidden>
+      <div class="view-body">
+        <div class="page-head"><h2>接入方式</h2></div>
+        <div class="page-desc">任何讲 OpenAI Chat Completions 协议的客户端都能直接接。</div>
+
+        <div class="group">
+          <div class="group-head"><div class="gt">Base URL</div></div>
+          <div class="chart" style="padding:12px 14px">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <span class="keyval" id="baseUrl">—</span>
+              <button class="btn ghost sm" id="btnCopyBase">复制</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-3);margin-top:9px">OpenAI SDK 填 <code>base_url</code> 时后面要带 <code>/v1</code>；有的客户端要求不带，填 <span class="mono" id="hostOnly">—</span></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <div class="gt">cURL 示例</div>
+            <div class="ga"><button class="btn ghost sm" id="btnCopyCurl">复制</button></div>
+          </div>
+          <div class="chart" style="padding:12px 14px">
+            <pre id="curlBox" class="mono" style="font-size:11.5px;line-height:1.65;color:var(--ink-2);overflow:auto;white-space:pre-wrap;word-break:break-all"></pre>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-head"><div class="gt">支持的端点</div></div>
+          <div class="panel">
+            <div class="rows" id="epRows"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 设置 ========== -->
+    <section class="view" id="view-settings" hidden>
+      <div class="view-body">
+        <div class="page-head"><h2>运行状态</h2><div class="meta" id="setMeta">—</div></div>
+        <div class="group">
+          <div class="group-head"><div class="gt">运行状态</div></div>
+          <div class="kv" id="setKv"></div>
+        </div>
+        <div class="group">
+          <div class="group-head"><div class="gt">配置文件</div></div>
+          <div class="chart" style="padding:12px 14px">
+            <div class="mono" style="font-size:11.5px;color:var(--ink-2);line-height:1.9" id="cfgPaths"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+
+<!-- 账号登录窗口（真浏览器画面） -->
+<div class="mask lw-mask" id="lwMask">
+  <div class="lw">
+    <div class="lw-head">
+      <div>
+        <h3 id="lwTitle">登录 QwenWork 账号</h3>
+        <div class="sub" id="lwSub">画面可以直接点：点「扫码登录 / 手机号登录」切换，点输入框后在下方输入栏打字</div>
+      </div>
+      <button class="btn ghost sm" id="lwClose">关闭</button>
+    </div>
+    <div class="lw-body">
+      <div class="lw-shot-wrap">
+        <div class="lw-shot" id="lwShot" tabindex="0">
+          <div class="lw-wait" id="lwWait">正在打开浏览器…</div>
+        </div>
+        <div class="lw-bar">
+          <input id="lwInput" type="text" autocomplete="off" placeholder="点画面里的输入框，然后在这里打字，回车发送">
+          <button class="btn sm" id="lwSend" title="把输入栏的文字打进画面里的输入框">输入</button>
+          <button class="btn ghost sm" id="lwEnter" title="在画面里按回车">回车</button>
+          <button class="btn ghost sm" id="lwDel" title="在画面里按退格">退格</button>
+          <button class="btn ghost sm" id="lwRefresh" title="立刻重拍一张">刷新</button>
+        </div>
+        <div class="lw-pos" id="lwPos">点画面任意位置 = 在画面里点一下</div>
+      </div>
+      <div class="lw-side">
+        <div class="lw-state" id="lwState">
+          <span class="dotline"></span><span id="lwPhase">准备中</span>
+        </div>
+        <div class="lw-quick">
+          <button class="btn ghost sm" data-clicktext="扫码登录">点「扫码登录」</button>
+          <button class="btn ghost sm" data-clicktext="手机号登录">点「手机号登录」</button>
+          <button class="btn ghost sm" data-clicktext="获取验证码">点「获取验证码」</button>
+          <button class="btn ghost sm" data-clicktext="登录">点「登录」</button>
+          <button class="btn ghost sm" data-clicktext="使用单点登录">点「SSO」</button>
+          <button class="btn ghost sm" id="lwAgree">勾选「同意」</button>
+        </div>
+        <div class="lw-chips" id="lwQuick" title="画面上现在能点到的元素，点这里等于点画面"></div>
+        <ol class="lw-steps" id="lwSteps">
+          <li>手机 App 扫画面里的二维码</li>
+          <li>或点「手机号登录」→ 点输入框 → 用下方输入栏打字</li>
+          <li>登录后网关自动换票、写入账号池</li>
+        </ol>
+        <div class="lw-tip" id="lwTip"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
